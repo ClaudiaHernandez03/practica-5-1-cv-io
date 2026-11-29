@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#07080d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="description" content="Laboratorio de Visión por Computadora para IoT - Detección de 21 landmarks de manos con MediaPipe y control de Excavadora IoT vía REST y WebSockets en AWS">
+  <title>Visión por Computadora para IoT · CAT-320</title>
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+
+  <!-- Bootstrap 5.3.3 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+  <!-- Estilos Personalizados (1 Sola Pantalla Sin Desplazamiento) -->
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- Barra Superior / Encabezado de Cabina CAT-320 (Idéntico a la Práctica 4.1) -->
+  <header class="cat-topbar flex-shrink-0">
+    <div class="container-fluid px-2 px-lg-3">
+      <div class="d-flex align-items-center justify-content-between gap-2">
+        <!-- Título y detalles de la excavadora -->
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h1 class="cat-main-title mb-0 d-flex align-items-center gap-2">
+            <span>Visión por Computadora · IoT</span>
+            <span class="badge-chip badge-chip-purple">5.1</span>
+          </h1>
+          <div class="d-none d-sm-flex align-items-center gap-1">
+            <span class="cat-subtitle">Excavadora CAT-320</span>
+            <span class="badge-chip">ESP8266 · #1</span>
+          </div>
+        </div>
+
+        <!-- Cápsula Unificada de los 4 Indicadores: Cámara | WebSocket | AWS | RDS -->
+        <div class="d-flex align-items-center gap-1 ms-auto">
+          <div class="status-capsule" aria-label="Indicadores de estado en tiempo real">
+            <!-- 1. Cámara Web Local -->
+            <div class="status-capsule-item conn-warn" id="itemCamera" title="Estado de la cámara web local">
+              <span class="led-dot" id="dotCamera"></span>
+              <i class="bi bi-camera-video"></i>
+              <span class="status-name">Cámara</span>
+              <span class="conn-badge badge-warn" id="textCamera">Inactiva</span>
+            </div>
+
+            <span class="capsule-divider"></span>
+
+            <!-- 2. WebSocket WSS -->
+            <div class="status-capsule-item conn-err" id="itemWs" title="Canal WebSocket con AWS">
+              <span class="led-dot" id="dotWs"></span>
+              <i class="bi bi-wifi"></i>
+              <span class="status-name">WSS</span>
+              <span class="conn-badge badge-err" id="textWs">Offline</span>
+            </div>
+
+            <span class="capsule-divider"></span>
+
+            <!-- 3. Servidor AWS · 21 APIs -->
+            <div class="status-capsule-item conn-warn" id="itemApi" title="Disponibilidad de la API FastAPI en AWS">
+              <span class="led-dot" id="dotApi"></span>
+              <i class="bi bi-cloud"></i>
+              <span class="status-name">AWS</span>
+              <span class="conn-badge badge-warn" id="textApi">...</span>
+            </div>
+
+            <span class="capsule-divider"></span>
+
+            <!-- 4. Amazon RDS MySQL -->
+            <div class="status-capsule-item conn-neutral" id="itemRds" title="Diagnóstico de Amazon RDS MySQL">
+              <span class="led-dot" id="dotRds"></span>
+              <i class="bi bi-database"></i>
+              <span class="status-name">RDS</span>
+              <span class="conn-badge badge-neutral" id="textRds">Sin verif.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido Principal Bloqueado a 1 Sola Pantalla Sin Scroll -->
+  <main class="viewport-main container-fluid px-2 px-lg-3 py-1">
+    <div class="row g-2 h-100">
+
+      <!-- Columna Izquierda: Visor CV (Video + Canvas), STOP y Guía de Gestos -->
+      <section class="col-12 col-lg-7 d-flex flex-column gap-1 h-100 min-h-0" aria-label="Visor de Cámara y Controles">
+        
+        <!-- Contenedor de Video y Canvas Superpuesto (Elástico) -->
+        <div class="card-panel p-2 d-flex flex-column flex-grow-1 min-h-0">
+          <div class="video-canvas-container flex-grow-1 min-h-0" id="videoContainer">
+            <!-- Video en vivo -->
+            <video id="webcamVideo" autoplay playsinline muted></video>
+            
+            <!-- Canvas para landmarks 21 puntos anatómicos -->
+            <canvas id="outputCanvas"></canvas>
+
+            <!-- Overlay de información sobre el video -->
+            <div class="camera-overlay-badge d-flex align-items-center gap-2">
+              <span id="badgeFpvStatus" class="badge bg-danger">DESARMADO</span>
+              <span id="badgeFps" class="text-white-50">0 FPS</span>
+              <span id="badgeHandsCount" class="badge bg-secondary">0 Manos</span>
+            </div>
+
+            <!-- Placeholder cuando la cámara está apagada -->
+            <div class="camera-placeholder" id="cameraPlaceholder">
+              <i class="bi bi-camera-video-off fs-2 mb-1"></i>
+              <span class="fw-semibold small">Cámara apagada</span>
+              <small class="text-secondary" style="font-size: 0.72rem;">Pulsa "Iniciar Cámara" para detectar manos</small>
+            </div>
+          </div>
+
+          <!-- Barra de controles primarios debajo del video -->
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mt-1 pt-1 border-top border-secondary border-opacity-25 flex-shrink-0">
+            <div class="d-flex align-items-center gap-1">
+              <button class="btn btn-cat-purple btn-xs d-flex align-items-center gap-1" id="btnToggleCamera">
+                <i class="bi bi-camera-video-fill"></i>
+                <span id="btnToggleCameraText">Iniciar Cámara</span>
+              </button>
+
+              <button class="btn btn-outline-secondary btn-xs d-flex align-items-center gap-1" id="btnCalibrate" disabled title="Calibra posición neutral de manos">
+                <i class="bi bi-crosshair"></i>
+                <span class="d-none d-sm-inline">Calibrar</span>
+              </button>
+            </div>
+
+            <!-- Modo de Operación: Local (Simulación) vs Envío Real -->
+            <div class="d-flex align-items-center gap-2 bg-dark bg-opacity-50 px-2 py-1 rounded border border-secondary border-opacity-25">
+              <div class="form-check form-switch mb-0 d-flex align-items-center gap-1">
+                <input class="form-check-input mt-0" type="checkbox" role="switch" id="switchTransmissionMode">
+                <label class="form-check-label compact-label fw-semibold" for="switchTransmissionMode" id="labelTransmissionMode">
+                  Modo Local
+                </label>
+              </div>
+
+              <button class="btn btn-xs btn-outline-success fw-semibold" id="btnArmSystem" disabled>
+                <i class="bi bi-shield-check"></i>
+                <span id="btnArmSystemText">Armar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Botón Prioritario de Emergencia DETENER -->
+        <button class="btn btn-emergency-stop w-100 d-flex align-items-center justify-content-center gap-2 flex-shrink-0" id="btnEmergencyStop" aria-label="DETENER PRIORITARIO DE EMERGENCIA">
+          <i class="bi bi-stop-circle-fill"></i>
+          <span>DETENER VEHÍCULO (STOP PRIORITARIO)</span>
+          <span class="badge bg-black bg-opacity-25 text-white fw-normal d-none d-md-inline" style="font-size: 0.68rem;">[Espacio / Esc / ✊✊ Ambos Puños]</span>
+        </button>
+
+        <!-- Guía Visual Ultracompacta de Gestos (Cabe sin scroll) -->
+        <div class="card-panel p-2 flex-shrink-0">
+          <div class="row g-1">
+            <!-- Mano Izquierda: Orugas -->
+            <div class="col-6">
+              <div class="gesture-guide-card h-100">
+                <div class="d-flex align-items-center justify-content-between mb-1 pb-1 border-bottom border-secondary border-opacity-25">
+                  <span class="hand-badge left"><i class="bi bi-hand-index"></i> IZQUIERDA (Orugas)</span>
+                </div>
+                <div class="gesture-compact-grid">
+                  <div class="g-pill"><span>☝️ 1 Dedo</span><span class="badge bg-success">Avanzar [9]</span></div>
+                  <div class="g-pill"><span>✌️ 2 Dedos</span><span class="badge bg-secondary">Atrás [11]</span></div>
+                  <div class="g-pill"><span>👈 Inclinar Izq</span><span class="badge bg-primary">Giro Izq [2]</span></div>
+                  <div class="g-pill"><span>👉 Inclinar Der</span><span class="badge bg-primary">Giro Der [4]</span></div>
+                  <div class="g-pill"><span>🖐️ Abierta</span><span class="badge bg-dark border text-muted">Neutro</span></div>
+                  <div class="g-pill"><span>✊✊ 2 Puños</span><span class="badge bg-danger">STOP [0]</span></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Mano Derecha: Mecanismos -->
+            <div class="col-6">
+              <div class="gesture-guide-card h-100">
+                <div class="d-flex align-items-center justify-content-between mb-1 pb-1 border-bottom border-secondary border-opacity-25">
+                  <span class="hand-badge right"><i class="bi bi-hand-index-thumb"></i> DERECHA (Mecanismos)</span>
+                </div>
+                <div class="gesture-compact-grid">
+                  <div class="g-pill"><span>☝️ 1 Dedo</span><span class="badge bg-warning text-dark">Brazo ↑ [1]</span></div>
+                  <div class="g-pill"><span>✌️ 2 Dedos</span><span class="badge bg-warning text-dark">Brazo ↓ [3]</span></div>
+                  <div class="g-pill"><span>👈 Inclinar Izq</span><span class="badge bg-info text-dark">Torre ↺ [10]</span></div>
+                  <div class="g-pill"><span>👉 Inclinar Der</span><span class="badge bg-info text-dark">Torre ↻ [12]</span></div>
+                  <div class="g-pill"><span>👌 Pinza OK</span><span class="badge bg-danger">Luz [8]</span></div>
+                  <div class="g-pill"><span>🤙 Tel / 👍 Like</span><span class="badge bg-purple-badge">Son[6]/Demo[7]</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Columna Derecha: Telemetría, Estados y Consola -->
+      <section class="col-12 col-lg-5 d-flex flex-column gap-1 h-100 min-h-0" aria-label="Telemetría y Registro de Eventos">
+        
+        <!-- Tarjeta de Estado del Sistema y Gesto Actual -->
+        <div class="card-panel p-2 flex-shrink-0">
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <h2 class="panel-heading mb-0 text-uppercase fw-bold">
+              <i class="bi bi-cpu-fill text-warning me-1"></i> Telemetría en Tiempo Real
+            </h2>
+            <span class="badge bg-dark border border-secondary text-white-50" id="badgeSystemState" style="font-size: 0.68rem;">DESARMADO</span>
+          </div>
+
+          <!-- Cuadrícula de 4 Indicadores de Telemetría en 1 Fila en Móvil y 2x2 en PC -->
+          <div class="row g-1 mb-1">
+            <!-- Gesto Detectado -->
+            <div class="col-3 col-lg-6">
+              <div class="telemetry-box">
+                <div class="telemetry-label">Gesto</div>
+                <div class="telemetry-value" id="valGestureDetected">NINGUNO</div>
+                <div class="confidence-meter">
+                  <div class="confidence-bar" id="barGestureConfidence"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Comando Solicitado -->
+            <div class="col-3 col-lg-6">
+              <div class="telemetry-box">
+                <div class="telemetry-label">Comando</div>
+                <div class="telemetry-value active-command" id="valCommandRequested">NINGUNO</div>
+                <div class="telemetry-sub" id="valCommandCode">Cód: --</div>
+              </div>
+            </div>
+
+            <!-- Aceptación HTTP REST -->
+            <div class="col-3 col-lg-6">
+              <div class="telemetry-box">
+                <div class="telemetry-label">HTTP REST</div>
+                <div class="telemetry-value text-info" id="valHttpAcceptance">--</div>
+                <div class="telemetry-sub" id="valHttpLatency">-- ms</div>
+              </div>
+            </div>
+
+            <!-- Último Evento WSS -->
+            <div class="col-3 col-lg-6">
+              <div class="telemetry-box">
+                <div class="telemetry-label">Evento WSS</div>
+                <div class="telemetry-value text-success" id="valWsLastEvent">--</div>
+                <div class="telemetry-sub" id="valWsTimestamp">--:--</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Desglose de Puntos Anatómicos por Mano -->
+          <div class="row g-1">
+            <!-- Info Mano Izquierda -->
+            <div class="col-6">
+              <div class="hand-mini-box">
+                <div class="d-flex align-items-center justify-content-between">
+                  <span class="hand-badge left">IZQUIERDA</span>
+                  <span id="handLeftStatus" class="text-muted" style="font-size: 0.68rem;">No detectada</span>
+                </div>
+                <div class="d-flex justify-content-between text-white-50 mt-1" style="font-size: 0.68rem;">
+                  <span><strong class="text-white" id="valLeftPitch">0 dedos</strong></span>
+                  <span class="text-truncate ms-1" id="valLeftGesture">Ninguno</span>
+                </div>
+                <span class="d-none" id="valLeftRoll">--</span>
+              </div>
+            </div>
+
+            <!-- Info Mano Derecha -->
+            <div class="col-6">
+              <div class="hand-mini-box">
+                <div class="d-flex align-items-center justify-content-between">
+                  <span class="hand-badge right">DERECHA</span>
+                  <span id="handRightStatus" class="text-muted" style="font-size: 0.68rem;">No detectada</span>
+                </div>
+                <div class="d-flex justify-content-between text-white-50 mt-1" style="font-size: 0.68rem;">
+                  <span><strong class="text-white" id="valRightPinch">0 dedos</strong></span>
+                  <span class="text-truncate ms-1" id="valRightGesture">Ninguno</span>
+                </div>
+                <span class="d-none" id="valRightIndex">--</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Consola de Eventos y Diagnóstico (Elástica para ocupar el resto de la altura sin desbordar) -->
+        <div class="card-panel p-2 flex-grow-1 d-flex flex-column min-h-0">
+          <div class="d-flex align-items-center justify-content-between mb-1 flex-shrink-0">
+            <h2 class="panel-heading mb-0 text-uppercase fw-bold">
+              <i class="bi bi-terminal-fill text-warning me-1"></i> Consola de Auditoría y Eventos
+            </h2>
+            <button class="btn btn-outline-secondary btn-xxs py-0 px-2" id="btnClearConsole" title="Limpiar consola">
+              <i class="bi bi-trash"></i> Limpiar
+            </button>
+          </div>
+
+          <div class="console-box flex-grow-1 min-h-0" id="consoleOutput" role="log" aria-live="polite">
+            <div class="console-entry">
+              <span class="console-time">[--:--:--]</span>
+              <span class="console-tag info">[SISTEMA]</span>
+              <span>Laboratorio iniciado. Esperando inicialización del modelo MediaPipe...</span>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer Ultracompacto con Créditos Institucionales -->
+  <footer class="py-1 px-3 text-center flex-shrink-0">
+    <div class="container-fluid d-flex align-items-center justify-content-between gap-2">
+      <div class="text-truncate">
+        <span class="fw-semibold text-white">Práctica 5.1: Visión por Computadora · CAT-320</span>
+        <span class="d-none d-md-inline"> · MediaPipe Hands + AWS REST & WSS</span>
+      </div>
+      <div class="text-nowrap">
+        <span><strong>Claudia America Hernandez Jimenez</strong> (L21200607) · 2026</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Scripts: Bootstrap JS Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+
+  <!-- Script Principal de la Aplicación Modular ES6 -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

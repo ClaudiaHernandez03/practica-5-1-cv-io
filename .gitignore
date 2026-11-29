@@ -1,0 +1,21 @@
+# Entorno y dependencias
+node_modules/
+.vscode/
+.idea/
+*.log
+
+# Archivos de sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Credenciales y variables locales
+.env
+.env.local
+
+# Documentos de reporte, pruebas locales y guías internas (No necesarios en producción)
+docs/
+tests/
+*.pdf
+*.docx
+Reporte*
