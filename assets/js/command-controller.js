@@ -121,20 +121,24 @@ export class CommandController {
       this.onTelemetry(evaluation);
     }
 
-    // 2. Seguridad Prioritaria Incondicional: Botón o Ambos Puños Cerrados
+    const isCurrentlyStopped = !this.lastDispatchedCommand || this.lastDispatchedCommand.codigo === 0;
+
+    // 2. Seguridad Prioritaria Incondicional: Ambos Puños Cerrados (solo dispara 1 vez por transición)
     if (evaluation.isEmergencyStop) {
-      this.log('¡STOP PRIORITARIO POR AMBOS PUÑOS DETECTADOS!', 'stop');
-      await this.triggerEmergencyStop('AMBOS_PUÑOS');
+      if (!isCurrentlyStopped && !this.isSending && this.state === SYSTEM_STATES.ARMADO) {
+        this.log('¡STOP PRIORITARIO POR AMBOS PUÑOS DETECTADOS!', 'stop');
+        await this.triggerEmergencyStop('AMBOS_PUÑOS');
+      }
       return;
     }
 
-    // 3. Monitoreo de pérdida de manos (Timeout 200 ms)
+    // 3. Monitoreo de pérdida de manos (Timeout 200 ms) — solo detiene si había un movimiento activo
     if (evaluation.hasHands) {
       this.lastHandsDetectedTime = nowMs;
     } else {
       const handsLostElapsed = nowMs - this.lastHandsDetectedTime;
-      if (handsLostElapsed > this.ambiguityTimeoutMs && this.lastDispatchedCommand !== null && this.lastDispatchedCommand?.id_comando !== null) {
-        this.log(`Pérdida de seguimiento por ${Math.round(handsLostElapsed)}ms ➔ Emitiendo STOP de seguridad.`, 'warn');
+      if (handsLostElapsed > this.ambiguityTimeoutMs && !isCurrentlyStopped && !this.isSending && this.state === SYSTEM_STATES.ARMADO) {
+        this.log(`Pérdida de seguimiento por ${Math.round(handsLostElapsed)}ms ➔ Emitiendo Detener.`, 'warn');
         await this.triggerEmergencyStop('PERDIDA_DE_MANO');
         return;
       }
@@ -157,8 +161,8 @@ export class CommandController {
 
     // 4. Filtrado temporal de estabilidad (250 ms)
     const targetCommand = evaluation.activeCommand;
-    const targetCode = targetCommand ? targetCommand.codigo : null;
-    const currentCandidateCode = this.candidateCommand ? this.candidateCommand.codigo : null;
+    const targetCode = targetCommand ? targetCommand.codigo : 0; // Neutro equivale a código 0 (Detener)
+    const currentCandidateCode = this.candidateCommand ? this.candidateCommand.codigo : 0;
 
     if (targetCode !== currentCandidateCode) {
       // Cambio de gesto detectado: reiniciar temporizador de estabilidad
@@ -170,14 +174,13 @@ export class CommandController {
     // Comprobar si el candidato se ha mantenido estable durante al menos confirmDurationMs
     const stableDuration = nowMs - this.candidateSince;
     if (stableDuration >= this.confirmDurationMs) {
-      // Si el comando estable es diferente al que ya se despachó
-      const lastCode = this.lastDispatchedCommand ? this.lastDispatchedCommand.codigo : null;
+      const lastCode = this.lastDispatchedCommand ? this.lastDispatchedCommand.codigo : 0;
       if (targetCode !== lastCode) {
         if (targetCommand === null) {
-          // Si el operador pasó a estado neutro, emitir parada
+          // Si el operador abrió la mano a neutro y había un movimiento activo, emitir Detener una sola vez
           await this.dispatch(APP_CONFIG.CATALOG.STOP, false);
         } else {
-          // Despachar el comando del catálogo
+          // Despachar el nuevo movimiento del catálogo
           await this.dispatch(targetCommand, false);
         }
       }
@@ -193,34 +196,27 @@ export class CommandController {
     }
 
     this.isSending = true;
-    const previousState = this.state;
     if (!isEmergency && this.state === SYSTEM_STATES.ARMADO) {
       this.setState(SYSTEM_STATES.ENVIANDO);
     }
 
     try {
-      this.log(`Despachando comando: ${command?.nombre || 'STOP'} [Cod: ${command?.codigo ?? 0}]`, isEmergency ? 'stop' : 'info');
+      this.log(`Despachando comando: ${command?.nombre || 'Detener'} [Cod: ${command?.codigo ?? 0}]`, isEmergency ? 'stop' : 'info');
       const success = await this.onDispatchCommand(command, isEmergency);
       
       if (success) {
         this.lastDispatchedCommand = command;
-        if (this.state === SYSTEM_STATES.ENVIANDO) {
-          this.setState(SYSTEM_STATES.ARMADO);
-        }
       } else {
-        // En caso de fallo de red en modo armado, desarmar y entrar en ERROR
-        if (!this.isLocalMode) {
-          this.setState(SYSTEM_STATES.ERROR, { reason: 'Fallo HTTP al enviar orden' });
-          this.log('Error al enviar orden. Exige rearme manual por seguridad.', 'error');
-        }
+        this.log('Error HTTP al enviar orden. Listo para reintentar en el siguiente gesto.', 'error');
       }
     } catch (err) {
       this.log(`Excepción al despachar comando: ${err?.message || err}`, 'error');
-      if (!this.isLocalMode) {
-        this.setState(SYSTEM_STATES.ERROR, { reason: err?.message });
-      }
     } finally {
       this.isSending = false;
+      // Mantener siempre ARMADO si no está en modo local para poder hacer la siguiente función sin rearmar manualmente
+      if (!this.isLocalMode && (this.state === SYSTEM_STATES.ENVIANDO || this.state === SYSTEM_STATES.ERROR)) {
+        this.setState(SYSTEM_STATES.ARMADO);
+      }
     }
   }
 
