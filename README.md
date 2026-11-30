@@ -1,4 +1,4 @@
-# 🖐️ Práctica 5.1: Visión por Computadora para IoT
+# Práctica 5.1: Visión por Computadora para IoT
 
 **Reconocimiento de gestos de ambas manos con MediaPipe, JavaScript, REST y WebSockets en AWS**
 
