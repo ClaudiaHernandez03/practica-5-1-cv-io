@@ -19,21 +19,26 @@ Aplicación web independiente, modular y responsiva en **1 sola pantalla sin des
 
 ```
 practica-5-1-cv-iot/
-├── index.html                   # Interfaz de cabina CAT-320, visor Canvas y telemetría
-├── css/
-│   └── styles.css               # Estilos Negro Obsidiana y Morado Neón (1 pantalla sin scroll)
-├── js/
-│   ├── config.js                # Contratos centralizados de AWS, catálogo y umbrales
-│   ├── camera.js                # Gestión de WebRTC getUserMedia y ResizeObserver
-│   ├── hand-tracker.js          # Inferencia MediaPipe Tasks Vision a 2 manos y renderizado 2D
-│   ├── gesture-engine.js        # Motor geométrico puro para gestos naturales de ambas manos
-│   ├── command-controller.js    # Máquina de estados, filtro 250ms, timeout 200ms y STOP
-│   ├── api-client.js            # Cliente HTTP REST Fetch con timeouts y control de ráfagas
-│   ├── ws-client.js             # Cliente WebSocket nativo con reconexión exponencial
-│   ├── ui.js                    # Renderizado reactivo, cápsula de indicadores y consola
-│   └── app.js                   # Orquestador principal de la aplicación
 ├── assets/
-│   └── favicon.svg              # Ícono vectorial del proyecto
+│   ├── css/
+│   │   └── styles.css           # Estilos Negro Obsidiana y Morado Neón (1 pantalla sin scroll)
+│   ├── js/
+│   │   ├── config.js            # Contratos centralizados de AWS, catálogo y umbrales
+│   │   ├── camera.js            # Gestión de WebRTC getUserMedia y ResizeObserver
+│   │   ├── hand-tracker.js      # Inferencia MediaPipe Tasks Vision a 2 manos y renderizado 2D
+│   │   ├── gesture-engine.js    # Motor geométrico puro para gestos naturales de ambas manos
+│   │   ├── command-controller.js # Máquina de estados, filtro 250ms, timeout 200ms y STOP
+│   │   ├── api-client.js        # Cliente HTTP REST Fetch con timeouts y control de ráfagas
+│   │   ├── ws-client.js         # Cliente WebSocket nativo con reconexión exponencial
+│   │   ├── ui.js                # Renderizado reactivo, cápsula de indicadores y consola
+│   │   └── app.js               # Orquestador principal de la aplicación
+│   ├── icons/
+│   │   └── favicon.svg          # Ícono vectorial del proyecto
+│   ├── img/                     # Recursos gráficos
+│   └── fonts/                   # Tipografías locales
+├── index.html                   # Interfaz de cabina CAT-320, visor Canvas y telemetría
+├── README.md                    # Documentación técnica del proyecto
+├── vercel.json                  # Reglas de proxy HTTPS para Vercel
 └── .gitignore                   # Exclusión de documentos locales y archivos no requeridos
 ```
 
