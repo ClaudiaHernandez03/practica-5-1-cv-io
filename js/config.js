@@ -92,13 +92,18 @@ export const APP_CONFIG = Object.freeze({
 });
 
 /**
- * Construye la URL absoluta para un endpoint REST.
+ * Construye la URL para un endpoint REST.
+ * En Vercel (*.vercel.app) utiliza el proxy de vercel.json del mismo origen para evitar bloqueo CORS;
+ * en localhost o GitHub Pages invoca directamente la URL HTTPS de AWS.
  * @param {string} path Ruta relativa del endpoint
- * @returns {string} URL completa HTTPS
+ * @returns {string} URL HTTPS
  */
 export function buildApiUrl(path) {
-  const cleanBase = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
   const cleanPath = String(path || '').startsWith('/') ? path : `/${path}`;
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')) {
+    return cleanPath;
+  }
+  const cleanBase = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
   return `${cleanBase}${cleanPath}`;
 }
 

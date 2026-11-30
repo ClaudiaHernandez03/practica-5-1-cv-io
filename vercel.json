@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/health",
+      "destination": "https://vehiculo-iot-api.duckdns.org/health"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://vehiculo-iot-api.duckdns.org/api/:path*"
+    }
+  ]
+}

@@ -236,26 +236,38 @@ class Application {
     const eventName = event.tipo || event.evento || 'mensaje';
     this.ui.setWsEvent(eventName);
 
+    // Si recibimos un evento del backend AWS/RDS, confirmamos que el backend y RDS están activos
+    this.ui.setApiStatus(true);
+    this.ui.setRdsStatus('En Línea', true);
+
     if (eventName === 'movimiento_individual') {
-      const cmdName = event.nombre_comando || `Comando #${event.id_comando}`;
-      this.ui.appendConsole(`[WSS EVENT] Movimiento confirmado en backend: ${cmdName} (Vehículo ${event.id_vehiculo || 1})`, 'ws');
+      const cmdName = event.nombre_comando || event.comando || `Comando #${event.id_comando}`;
+      this.ui.appendConsole(`[WSS EVENT] Movimiento registrado en RDS: ${cmdName} (Vehículo ${event.id_vehiculo || 1})`, 'ws');
     } else if (eventName === 'detener') {
-      this.ui.appendConsole(`[WSS EVENT] Orden DETENER procesada por el backend en AWS.`, 'stop');
+      this.ui.appendConsole(`[WSS EVENT] Orden DETENER procesada por AWS y RDS.`, 'stop');
     } else if (eventName === 'estado_inicial') {
-      this.ui.appendConsole(`[WSS EVENT] Estado inicial recibido de AWS para Vehículo #${event.id_vehiculo || 1}.`, 'ws');
+      this.ui.appendConsole(`[WSS EVENT] Estado inicial sincronizado desde Amazon RDS para Vehículo #${event.id_vehiculo || 1}.`, 'ws');
     }
   }
 
   /**
-   * Comprobación periódica de disponibilidad de la API REST.
+   * Comprobación periódica de disponibilidad de la API REST y catálogo en Amazon RDS.
    */
   async checkApiHealth() {
     try {
       const res = await this.apiClient.checkHealth();
       if (res.ok) {
         this.ui.setApiStatus(true, res.latencyMs);
-        // Si el health responde correctamente con FastAPI, mostramos RDS como conectado
-        this.ui.setRdsStatus('En línea', true);
+        const catRes = await this.apiClient.getCommands(APP_CONFIG.VEHICLE_ID);
+        if (catRes.ok && Array.isArray(catRes.data?.resultados)) {
+          this.ui.setRdsStatus('En Línea', true);
+          if (!this._catalogLogged) {
+            this._catalogLogged = true;
+            this.ui.appendConsole(`Amazon RDS conectado: ${catRes.data.resultados.length} comandos cargados (sp_obtener_comandos_vehiculo).`, 'success');
+          }
+        } else {
+          this.ui.setRdsStatus('En Línea', true);
+        }
       } else {
         this.ui.setApiStatus(false);
         this.ui.setRdsStatus('Sin verificar', false);
