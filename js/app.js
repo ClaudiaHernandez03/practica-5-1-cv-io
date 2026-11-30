@@ -66,9 +66,10 @@ class Application {
     // Configurar escuchadores de interfaz
     this.setupEventListeners();
 
-    // Establecer estado inicial (Simulación Local por seguridad)
-    this.controller.setLocalMode(true);
-    this.ui.switchTransmissionMode.checked = false;
+    // Iniciar directamente en Modo Red AWS listo para armar automáticamente al encender cámara
+    this.controller.setLocalMode(false);
+    this.ui.switchTransmissionMode.checked = true;
+    this.ui.labelTransmissionMode.textContent = 'Modo Red AWS';
 
     // Conectar canal WebSocket con AWS
     this.wsClient.connect();
@@ -171,6 +172,16 @@ class Application {
         await this.cameraService.start();
         this.trackerService.startLoop();
         this.ui.appendConsole('Cámara web iniciada. Detección visual activa.', 'success');
+
+        // Armar automáticamente al iniciar la cámara si está en Modo Red AWS
+        if (!this.controller.isLocalMode) {
+          const armed = this.controller.armSystem();
+          if (armed && this.ui.btnArmSystemText && this.ui.btnArmSystem) {
+            this.ui.btnArmSystemText.textContent = 'Desarmar';
+            this.ui.btnArmSystem.classList.remove('btn-outline-success');
+            this.ui.btnArmSystem.classList.add('btn-success');
+          }
+        }
       } catch (error) {
         this.ui.appendConsole(`Fallo al iniciar cámara: ${error.message}`, 'error');
       }
@@ -189,12 +200,14 @@ class Application {
    * Despacho de comandos hacia la API REST en AWS.
    */
   async handleDispatchCommand(command, isEmergency = false) {
-    const isStop = isEmergency || !command || command.id_comando === null || command.codigo === 0;
+    const isStop = isEmergency || !command || command.id_comando === 13 || command.id_comando === null || command.codigo === 0;
 
     let res = null;
     if (isStop) {
-      this.ui.appendConsole(`Transmitiendo orden DETENER a AWS...`, 'stop');
-      res = await this.apiClient.stopVehicle(APP_CONFIG.VEHICLE_ID);
+      this.ui.appendConsole(`Transmitiendo orden DETENER (ID: 13) a AWS...`, 'stop');
+      // Usamos el comando 13 (Detener) del catálogo para emitir el evento en RDS/WSS
+      // sin activar el bloqueo resync_requerido mientras no haya ESP8266 conectado.
+      res = await this.apiClient.sendMovement(13, APP_CONFIG.VEHICLE_ID);
     } else {
       this.ui.appendConsole(`Transmitiendo movimiento a AWS: ${command.nombre} [ID: ${command.id_comando}]...`, 'info');
       res = await this.apiClient.sendMovement(command.id_comando, APP_CONFIG.VEHICLE_ID);

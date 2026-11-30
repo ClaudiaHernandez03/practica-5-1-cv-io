@@ -59,7 +59,7 @@ export const APP_CONFIG = Object.freeze({
     TURRET_LEFT:  { id_comando: 10, codigo: 10, nombre: 'Girar torre izquierda', tipo: 'mecanismo' },
     BACKWARD:     { id_comando: 11, codigo: 11, nombre: 'Retroceder',            tipo: 'desplazamiento' },
     TURRET_RIGHT: { id_comando: 12, codigo: 12, nombre: 'Girar torre derecha',  tipo: 'mecanismo' },
-    STOP:         { id_comando: null, codigo: 0, nombre: 'DETENER (Prioritario)', tipo: 'seguridad' }
+    STOP:         { id_comando: 13, codigo: 0,  nombre: 'Detener',              tipo: 'seguridad' }
   }),
 
   // 5. Parámetros de Seguridad, Filtrado Temporal y Calibración
